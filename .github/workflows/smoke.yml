@@ -1,0 +1,25 @@
+name: Demo smoke test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Verify real HTTP responses
+        run: |
+          node app.js &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused --retry-delay 1 -D headers http://127.0.0.1:3000/ -o home.html
+          grep -qi '^content-security-policy:.*object-src' headers
+          grep -qi '^x-content-type-options: nosniff' headers
+          grep -q 'href="/styles.css"' home.html
+          curl -fsS http://127.0.0.1:3000/styles.css | grep -q 'font-family'
+      - run: npm audit --omit=dev
