@@ -5,11 +5,13 @@ const path = require('node:path');
 const app = express();
 
 app.use(helmet({
+  xFrameOptions: { action: "deny" },
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
+      upgradeInsecureRequests: null,
     },
   },
 }));
@@ -36,7 +38,7 @@ app.get('/', (req, res) => {
         <li>X-Frame-Options (Clickjacking protection)</li>
         <li>Strict-Transport-Security (HSTS)</li>
         <li>X-Content-Type-Options (MIME sniffing prevention)</li>
-        <li>X-XSS-Protection (Cross-site scripting filter)</li>
+        <li>X-XSS-Protection (legacy filter disabled)</li>
         <li>Referrer-Policy</li>
       </ul>
       
