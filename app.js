@@ -33,7 +33,7 @@ app.get('/', (req, res) => {
       </ul>
       
       <h3>Verify headers with:</h3>
-      <code>curl -I ${window.location.origin}</code>
+      <code>curl -I http://localhost:3000/</code>
     </body>
     </html>
   `);
