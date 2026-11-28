@@ -1,9 +1,22 @@
 const express = require('express');
 const helmet = require('helmet');
+const path = require('node:path');
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+}));
+
+app.get('/styles.css', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'styles.css'));
+});
 
 app.get('/', (req, res) => {
   res.send(`
@@ -11,12 +24,7 @@ app.get('/', (req, res) => {
     <html>
     <head>
       <title>Express Security Demo</title>
-      <style>
-        body { font-family: Arial, sans-serif; margin: 40px; }
-        h1 { color: #2c3e50; }
-        li { margin: 10px 0; }
-        code { background: #f0f0f0; padding: 2px 5px; }
-      </style>
+        <link rel="stylesheet" href="/styles.css">
     </head>
     <body>
       <h1>Express Security Headers Demo</h1>
@@ -40,7 +48,7 @@ app.get('/', (req, res) => {
 });
 
 const PORT = 3000;
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`✅ Server running on port ${PORT}`);
   console.log(`🔒 Security headers enabled via Helmet`);
 });
