@@ -22,4 +22,13 @@ jobs:
           grep -qi '^x-content-type-options: nosniff' headers
           grep -q 'href="/styles.css"' home.html
           curl -fsS http://127.0.0.1:3000/styles.css | grep -q 'font-family'
+          curl -fsS -D controls-headers http://127.0.0.1:3000/security-controls -o controls.json
+          grep -qi '^x-request-id:' controls-headers
+          grep -q 'nosniff' controls.json
+          test "$(curl -sS -o invalid.json -w '%{http_code}' 'http://127.0.0.1:3000/security-controls?unexpected=1')" = 400
+          grep -q 'unexpected_query_parameters' invalid.json
+          for request in 1 2 3; do curl -fsS http://127.0.0.1:3000/security-controls -o /dev/null; done
+          test "$(curl -sS -D throttle-headers -o throttle.json -w '%{http_code}' http://127.0.0.1:3000/security-controls)" = 429
+          grep -qi '^retry-after:' throttle-headers
+          grep -q 'rate_limit_exceeded' throttle.json
       - run: npm audit --omit=dev

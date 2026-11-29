@@ -1,6 +1,7 @@
 const express = require('express');
 const helmet = require('helmet');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 
 const app = express();
 
@@ -15,6 +16,35 @@ app.use(helmet({
     },
   },
 }));
+
+const windowMs = 60_000;
+const requestLimit = 5;
+let windowEnds = 0;
+let remaining = 0;
+
+app.get('/security-controls', (req, res) => {
+  const requestId = randomUUID();
+  res.set('X-Request-ID', requestId).set('Cache-Control', 'no-store');
+
+  const now = Date.now();
+  if (now >= windowEnds) {
+    windowEnds = now + windowMs;
+    remaining = requestLimit;
+  }
+  if (remaining === 0) {
+    res.set('Retry-After', String(Math.ceil((windowEnds - now) / 1000)));
+    return res.status(429).json({ error: 'rate_limit_exceeded', requestId });
+  }
+  remaining -= 1;
+  if (Object.keys(req.query).length > 0) {
+    return res.status(400).json({ error: 'unexpected_query_parameters', requestId });
+  }
+  const names = [
+    'Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy',
+  ];
+  const headers = Object.fromEntries(names.map(name => [name, res.get(name)]));
+  return res.json({ requestId, headers, remaining, limit: requestLimit });
+});
 
 app.get('/styles.css', (_req, res) => {
   res.sendFile(path.join(__dirname, 'styles.css'));
@@ -42,6 +72,7 @@ app.get('/', (req, res) => {
         <li>Referrer-Policy</li>
       </ul>
       
+      <p><a href="/security-controls">Inspect actual response headers and the remaining request budget</a></p>
       <h3>Verify headers with:</h3>
       <code>curl -I http://localhost:3000/</code>
     </body>
