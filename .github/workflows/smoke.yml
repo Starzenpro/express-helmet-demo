@@ -12,6 +12,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: node --test test-logging.cjs
       - name: Verify real HTTP responses
         run: |
           node app.js &
