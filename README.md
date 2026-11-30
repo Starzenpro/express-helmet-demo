@@ -14,3 +14,10 @@ HTTP 429 with Retry-After when the shared budget is exhausted. The limit
 resets on restart. Each response has a generated request ID, including
 structured errors for unexpected query parameters. The loopback demo uses
 a shared in-memory budget and is unsuitable for distributed enforcement.
+
+Use the page buttons to inspect actual success and validation responses.
+Use the full shared budget to observe the HTTP 429 and Retry-After header.
+The server writes one JSON request event with the response request ID,
+status, duration and a predefined error category. Logs omit URLs, request
+bodies and authorization material. `PORT` accepts integers from 1 to 65535.
+Run `node --test test-logging.cjs` to verify log correlation and redaction.

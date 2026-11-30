@@ -5,6 +5,24 @@ const { randomUUID } = require('node:crypto');
 
 const app = express();
 
+app.use((req, res, next) => {
+  const requestId = randomUUID();
+  const startedAt = process.hrtime.bigint();
+  res.locals.requestId = requestId;
+  res.set('X-Request-ID', requestId);
+  res.once('close', () => {
+    const completed = res.writableFinished;
+    console.log(JSON.stringify({
+      event: 'http_request',
+      requestId,
+      status: res.headersSent ? res.statusCode : null,
+      durationMs: Number(process.hrtime.bigint() - startedAt) / 1e6,
+      error: completed ? res.locals.errorCategory ?? null : 'client_disconnected',
+    }));
+  });
+  next();
+});
+
 app.use(helmet({
   xFrameOptions: { action: "deny" },
   contentSecurityPolicy: {
@@ -23,8 +41,8 @@ let windowEnds = 0;
 let remaining = 0;
 
 app.get('/security-controls', (req, res) => {
-  const requestId = randomUUID();
-  res.set('X-Request-ID', requestId).set('Cache-Control', 'no-store');
+  const { requestId } = res.locals;
+  res.set('Cache-Control', 'no-store');
 
   const now = Date.now();
   if (now >= windowEnds) {
@@ -32,11 +50,13 @@ app.get('/security-controls', (req, res) => {
     remaining = requestLimit;
   }
   if (remaining === 0) {
+    res.locals.errorCategory = 'rate_limit_exceeded';
     res.set('Retry-After', String(Math.ceil((windowEnds - now) / 1000)));
     return res.status(429).json({ error: 'rate_limit_exceeded', requestId });
   }
   remaining -= 1;
   if (Object.keys(req.query).length > 0) {
+    res.locals.errorCategory = 'unexpected_query_parameters';
     return res.status(400).json({ error: 'unexpected_query_parameters', requestId });
   }
   const names = [
@@ -50,13 +70,20 @@ app.get('/styles.css', (_req, res) => {
   res.sendFile(path.join(__dirname, 'styles.css'));
 });
 
+app.get('/demo.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'demo.js'));
+});
+
 app.get('/', (req, res) => {
   res.send(`
     <!DOCTYPE html>
-    <html>
+    <html lang="en">
     <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>Express Security Demo</title>
-        <link rel="stylesheet" href="/styles.css">
+      <link rel="stylesheet" href="/styles.css">
+      <script src="/demo.js" defer></script>
     </head>
     <body>
       <h1>Express Security Headers Demo</h1>
@@ -72,16 +99,33 @@ app.get('/', (req, res) => {
         <li>Referrer-Policy</li>
       </ul>
       
-      <p><a href="/security-controls">Inspect actual response headers and the remaining request budget</a></p>
-      <h3>Verify headers with:</h3>
-      <code>curl -I http://localhost:3000/</code>
+      <h2>Inspect an HTTP response</h2>
+      <p>The demonstration endpoint permits five requests per minute. All visitors to this process share that budget.</p>
+      <button type="button" data-path="/security-controls">Inspect controls</button>
+      <button type="button" data-path="/security-controls?unexpected=1">Inspect validation error</button>
+      <p id="response-status" role="status">Choose a request to inspect its response.</p>
+      <pre id="response-body"></pre>
     </body>
     </html>
   `);
 });
 
-const PORT = 3000;
+app.use((_req, res) => {
+  res.locals.errorCategory = 'not_found';
+  res.status(404).json({ error: 'not_found', requestId: res.locals.requestId });
+});
+
+app.use((_error, _req, res, _next) => {
+  res.locals.errorCategory = 'request_failed';
+  if (res.headersSent) return res.destroy();
+  res.status(500).json({ error: 'request_failed', requestId: res.locals.requestId });
+});
+
+const configuredPort = process.env.PORT ?? '3000';
+const PORT = Number(configuredPort);
+if (!/^[0-9]{1,5}$/.test(configuredPort) || PORT < 1 || PORT > 65_535) {
+  throw new Error('PORT must be an integer from 1 to 65535');
+}
 app.listen(PORT, '127.0.0.1', () => {
-  console.log(`✅ Server running on port ${PORT}`);
-  console.log(`🔒 Security headers enabled via Helmet`);
+  console.log(JSON.stringify({ event: 'server_started', port: PORT }));
 });
